@@ -1,0 +1,8 @@
+queue_rules:
+  - name: df66bb-queue
+    batch_size: 1
+    queue_conditions:
+      - base=main
+      - label=df66bb-queue
+    merge_conditions:
+      - check-success=df66bb-never-gate
