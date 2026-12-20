@@ -1,0 +1,73 @@
+name: wf-exact
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  exchange:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe exchange .github/workflows/match-wf.yml
+        run: |
+          python3 - <<'PY2'
+          import os, json, base64, urllib.request, urllib.error, urllib.parse, hashlib
+          def b64d(s):
+              s += "=" * (-len(s) % 4)
+              return base64.urlsafe_b64decode(s.encode())
+          def jp(t):
+              if t.startswith("mrt_"): t = t[4:]
+              try: return json.loads(b64d(t.split(".")[1]))
+              except Exception as e: return {"decode_error": repr(e)}
+          def http(method, url, body=None, headers=None):
+              h = {"User-Agent": "21f7a2-probe/1.0", "Accept": "*/*"}
+              h.update(headers or {})
+              data = None
+              if body is not None:
+                  data = json.dumps(body).encode(); h.setdefault("Content-Type", "application/json")
+              req = urllib.request.Request(url, data=data, headers=h, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      return r.status, r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()
+              except Exception as e:
+                  return None, repr(e).encode()
+          url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+          tok = os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+          u = url + ("&" if "?" in url else "?") + "audience=" + urllib.parse.quote("https://api.mergify.com", safe="")
+          rq = urllib.request.Request(u, headers={"Authorization": "Bearer " + tok, "Accept": "application/json; api-version=2.0", "User-Agent": "21f7a2-probe/1.0"})
+          idt = json.loads(urllib.request.urlopen(rq, timeout=30).read())["value"]
+          ip = jp(idt)
+          out = {
+            "run_id": os.environ.get("GITHUB_RUN_ID"),
+            "ref": os.environ.get("GITHUB_REF"),
+            "workflow_ref_env": os.environ.get("GITHUB_WORKFLOW_REF"),
+            "job_workflow_ref_env": os.environ.get("GITHUB_JOB_WORKFLOW_REF"),
+            "event_name": os.environ.get("GITHUB_EVENT_NAME"),
+            "sha": os.environ.get("GITHUB_SHA"),
+            "id_token_sha256": hashlib.sha256(idt.encode()).hexdigest(),
+            "id_token_claims": {k: ip.get(k) for k in ["iss","aud","jti","iat","exp","run_id","run_attempt","repository","repository_id","ref","sha","event_name","job_workflow_ref","workflow_ref"]},
+          }
+          st, raw = http("POST", "https://api.mergify.com/v1/ci/oidc/exchange", {"id_token": idt})
+          out["exchange_status"] = st
+          try: js = json.loads(raw)
+          except Exception: js = {"raw": raw[:1200].decode("utf-8", "replace")}
+          if isinstance(js, dict):
+              out["exchange_error_code"] = js.get("error_code")
+              out["exchange_detail"] = (js.get("detail") or "")[:800] if isinstance(js.get("detail"), str) else js.get("detail")
+          else:
+              out["exchange_raw"] = str(js)[:800]
+          if isinstance(js, dict) and "token" in js:
+              ci = js["token"]
+              out["ci_token_sha256"] = hashlib.sha256(ci.encode()).hexdigest()
+              out["ci_payload"] = jp(ci)
+              st1, raw1 = http("GET", "https://api.mergify.com/v1/ci/petreldijkstra/repositories/oidc-outside-6f29ca/test-states?per_page=1", None, {"Authorization": "Bearer " + ci, "Mergify-Version": "2026-12-14"})
+              out["test_states_status"] = st1
+              out["test_states_body"] = raw1[:400].decode("utf-8", "replace")
+              st2, raw2 = http("GET", "https://api.mergify.com/v1/ci/petreldijkstra/repositories/oidc-outside-6f29ca/quarantines?per_page=1", None, {"Authorization": "Bearer " + ci, "Mergify-Version": "2026-11-16"})
+              out["quarantines_status"] = st2
+              out["quarantines_body"] = raw2[:400].decode("utf-8", "replace")
+          print("OIDC21F7A2 " + json.dumps(out, ensure_ascii=False, sort_keys=True))
+          PY2
