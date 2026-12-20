@@ -1,0 +1,12 @@
+name: reuse-caller
+on:
+  push:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  call:
+    permissions:
+      id-token: write
+      contents: read
+    uses: petreldijkstra/oidc-outside-6f29ca/.github/workflows/callee.yml@reuse-allow
