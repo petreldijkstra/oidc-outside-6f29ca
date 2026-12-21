@@ -1,0 +1,107 @@
+name: b35e08-match
+on:
+  push:
+    paths:
+      - 'b35e08-trigger/**'
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  match_env:
+    runs-on: ubuntu-latest
+    environment: b35e08-env
+    steps:
+      - name: probe
+        run: |
+          python3 - <<'PY'
+          import os, json, base64, urllib.request, urllib.error, urllib.parse
+          API="https://api.mergify.com"
+          def b64d(s):
+              s+="="*(-len(s)%4); return base64.urlsafe_b64decode(s.encode())
+          def dj(t):
+              p=t.split("."); return json.loads(b64d(p[1]))
+          url=os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]; tok=os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+          u=url+("&" if "?" in url else "?")+"audience="+urllib.parse.quote("https://api.mergify.com",safe="")
+          req=urllib.request.Request(u,headers={"Authorization":"Bearer "+tok,"Accept":"application/json; api-version=2.0","User-Agent":"b35e08-probe/1.0"})
+          idt=json.loads(urllib.request.urlopen(req,timeout=30).read())["value"]
+          pl=dj(idt)
+          keys=["repository","repository_id","ref","event_name","workflow_ref","job_workflow_ref","environment"]
+          claims={k:pl.get(k) for k in keys}
+          req2=urllib.request.Request(API+"/v1/ci/oidc/exchange",data=json.dumps({"id_token":idt}).encode(),headers={"Content-Type":"application/json","Accept":"*/*","User-Agent":"b35e08-probe/1.0"},method="POST")
+          try:
+              with urllib.request.urlopen(req2,timeout=30) as r: st=r.status; raw=r.read()
+          except urllib.error.HTTPError as e: st=e.code; raw=e.read()
+          try: js=json.loads(raw)
+          except Exception: js={"raw":raw[:500].decode("utf-8","replace")}
+          res={"job":os.environ.get("GITHUB_JOB"),"claims":claims,"exchange_status":st,"error_code":js.get("error_code"),"detail":(js.get("detail") or "")[:500]}
+          if isinstance(js,dict) and "token" in js:
+              res["ci_token_payload"]=dj(js["token"][4:] if js["token"].startswith("mrt_") else js["token"])
+              res["token_prefix"]=js["token"][:12]
+          print("OIDCPROBE "+json.dumps(res,ensure_ascii=False))
+          PY
+
+  no_env:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe
+        run: |
+          python3 - <<'PY'
+          import os, json, base64, urllib.request, urllib.error, urllib.parse
+          API="https://api.mergify.com"
+          def b64d(s):
+              s+="="*(-len(s)%4); return base64.urlsafe_b64decode(s.encode())
+          def dj(t):
+              p=t.split("."); return json.loads(b64d(p[1]))
+          url=os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]; tok=os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+          u=url+("&" if "?" in url else "?")+"audience="+urllib.parse.quote("https://api.mergify.com",safe="")
+          req=urllib.request.Request(u,headers={"Authorization":"Bearer "+tok,"Accept":"application/json; api-version=2.0","User-Agent":"b35e08-probe/1.0"})
+          idt=json.loads(urllib.request.urlopen(req,timeout=30).read())["value"]
+          pl=dj(idt)
+          keys=["repository","repository_id","ref","event_name","workflow_ref","job_workflow_ref","environment"]
+          claims={k:pl.get(k) for k in keys}
+          req2=urllib.request.Request(API+"/v1/ci/oidc/exchange",data=json.dumps({"id_token":idt}).encode(),headers={"Content-Type":"application/json","Accept":"*/*","User-Agent":"b35e08-probe/1.0"},method="POST")
+          try:
+              with urllib.request.urlopen(req2,timeout=30) as r: st=r.status; raw=r.read()
+          except urllib.error.HTTPError as e: st=e.code; raw=e.read()
+          try: js=json.loads(raw)
+          except Exception: js={"raw":raw[:500].decode("utf-8","replace")}
+          res={"job":os.environ.get("GITHUB_JOB"),"claims":claims,"exchange_status":st,"error_code":js.get("error_code"),"detail":(js.get("detail") or "")[:500]}
+          if isinstance(js,dict) and "token" in js:
+              res["ci_token_payload"]=dj(js["token"][4:] if js["token"].startswith("mrt_") else js["token"])
+              res["token_prefix"]=js["token"][:12]
+          print("OIDCPROBE "+json.dumps(res,ensure_ascii=False))
+          PY
+
+  wrong_env:
+    runs-on: ubuntu-latest
+    environment: b35e08-other-env
+    steps:
+      - name: probe
+        run: |
+          python3 - <<'PY'
+          import os, json, base64, urllib.request, urllib.error, urllib.parse
+          API="https://api.mergify.com"
+          def b64d(s):
+              s+="="*(-len(s)%4); return base64.urlsafe_b64decode(s.encode())
+          def dj(t):
+              p=t.split("."); return json.loads(b64d(p[1]))
+          url=os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]; tok=os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+          u=url+("&" if "?" in url else "?")+"audience="+urllib.parse.quote("https://api.mergify.com",safe="")
+          req=urllib.request.Request(u,headers={"Authorization":"Bearer "+tok,"Accept":"application/json; api-version=2.0","User-Agent":"b35e08-probe/1.0"})
+          idt=json.loads(urllib.request.urlopen(req,timeout=30).read())["value"]
+          pl=dj(idt)
+          keys=["repository","repository_id","ref","event_name","workflow_ref","job_workflow_ref","environment"]
+          claims={k:pl.get(k) for k in keys}
+          req2=urllib.request.Request(API+"/v1/ci/oidc/exchange",data=json.dumps({"id_token":idt}).encode(),headers={"Content-Type":"application/json","Accept":"*/*","User-Agent":"b35e08-probe/1.0"},method="POST")
+          try:
+              with urllib.request.urlopen(req2,timeout=30) as r: st=r.status; raw=r.read()
+          except urllib.error.HTTPError as e: st=e.code; raw=e.read()
+          try: js=json.loads(raw)
+          except Exception: js={"raw":raw[:500].decode("utf-8","replace")}
+          res={"job":os.environ.get("GITHUB_JOB"),"claims":claims,"exchange_status":st,"error_code":js.get("error_code"),"detail":(js.get("detail") or "")[:500]}
+          if isinstance(js,dict) and "token" in js:
+              res["ci_token_payload"]=dj(js["token"][4:] if js["token"].startswith("mrt_") else js["token"])
+              res["token_prefix"]=js["token"][:12]
+          print("OIDCPROBE "+json.dumps(res,ensure_ascii=False))
+          PY
+
