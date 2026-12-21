@@ -1,0 +1,8 @@
+queue_rules:
+  - name: e07b5c-queue
+    batch_size: 1
+    queue_conditions:
+      - base=main
+      - label=e07b5c-queue
+    merge_conditions:
+      - base=main
