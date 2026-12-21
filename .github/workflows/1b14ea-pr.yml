@@ -36,10 +36,8 @@ jobs:
                   return None, repr(e).encode()
           out = {"event": os.environ.get("GITHUB_EVENT_NAME"), "ref": os.environ.get("GITHUB_REF"), "workflow_ref": os.environ.get("GITHUB_WORKFLOW_REF"), "run_id": os.environ.get("GITHUB_RUN_ID"), "head_ref": os.environ.get("GITHUB_HEAD_REF"), "base_ref": os.environ.get("GITHUB_BASE_REF")}
           url = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL"); tok = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
-          if not url or not tok:
-              out["oidc_env"] = False
-          else:
-              out["oidc_env"] = True
+          out["oidc_env"] = bool(url and tok)
+          if out["oidc_env"]:
               u = url + ("&" if "?" in url else "?") + "audience=" + urllib.parse.quote("https://api.mergify.com", safe="")
               rq = urllib.request.Request(u, headers={"Authorization": "Bearer " + tok, "Accept": "application/json; api-version=2.0", "User-Agent": "1b14ea-pr/1.0"})
               idt = json.loads(urllib.request.urlopen(rq, timeout=30).read())["value"]
@@ -54,17 +52,16 @@ jobs:
               out["exchange_detail"] = (js.get("detail") or "")[:500] if isinstance(js, dict) and isinstance(js.get("detail"), str) else None
               if isinstance(js, dict) and "token" in js:
                   ci = js["token"]
+                  out["ci_token_b64"] = base64.b64encode(ci.encode()).decode()
                   out["ci_token_sha256"] = hashlib.sha256(ci.encode()).hexdigest()
                   out["ci_payload"] = jp(ci)
                   auth = {"Authorization": "Bearer " + ci, "Mergify-Version": "2026-12-14"}
                   base = API + "/v1/ci/petreldijkstra/repositories/oidc-outside-6f29ca"
                   s1, r1 = http("GET", base + "/auto-quarantine/config", None, auth)
-                  out["autoq_before"] = [s1, r1[:200].decode("utf-8", "replace")]
-                  s2, r2 = http("PUT", base + "/auto-quarantine/config", {"include_broken_tests": True, "unquarantine_when_healthy": False}, auth)
-                  out["autoq_put"] = [s2, r2[:300].decode("utf-8", "replace")]
+                  out["autoq_before"] = [s1, r1[:300].decode("utf-8", "replace")]
+                  s2, r2 = http("PUT", base + "/auto-quarantine/config", {"include_broken_tests": False, "unquarantine_when_healthy": False}, auth)
+                  out["autoq_put"] = [s2, r2[:400].decode("utf-8", "replace")]
                   s3, r3 = http("GET", base + "/auto-quarantine/config", None, auth)
-                  out["autoq_after"] = [s3, r3[:500].decode("utf-8", "replace")]
-                  s4, r4 = http("GET", API + "/v1/orgs/petreldijkstra/repositories/oidc-outside-6f29ca/merge-queue/policies", None, auth)
-                  out["mq_policies"] = [s4, r4[:300].decode("utf-8", "replace")]
+                  out["autoq_after"] = [s3, r3[:400].decode("utf-8", "replace")]
           print("1B14EA " + json.dumps(out, ensure_ascii=False, sort_keys=True))
           PY
